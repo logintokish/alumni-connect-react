@@ -116,7 +116,7 @@ export default function App() {
         </div>
       )}
       <main>
-        {name === "people" || name === "directory" || name === "mentors" ? <People {...props} />
+        {name === "people" || name === "directory" || name === "mentors" ? <People {...props} query={q} setQuery={setQ} />
           : name === "person" ? <Person id={id} {...props} />
           : name === "profile" ? <Profile {...props} onSaved={() => loadProf(me)} onExitPreview={exitPreview} />
           : <CampusFeed {...props} />}

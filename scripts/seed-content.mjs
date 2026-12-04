@@ -79,6 +79,41 @@ const posts = [
     comments: [["aisha", "Could I come about the economic history essay? Tuesday works."], ["james", "@Aisha Tuesday at 2pm, room E14. See you then."]],
     likes: ["aisha", "elena", "samir"],
   },
+  {
+    by: "elena", topic: "Wellbeing",
+    title: "Exam season check-in 💛",
+    body: "Exam season check-in 💛\n\nIf you're feeling the pressure right now, you're not the only one. Three things that genuinely help:\n• Study in 50-minute blocks with a real break (outside, not on your phone).\n• Eat a proper meal before every exam.\n• Talk to someone. A friend, a tutor, or me at Friday drop-in, 12 to 3pm, Student Centre room 4.\n\nReply with what's helping you this week. Someone else might need the idea.",
+    comments: [["aisha", "A walk round the lake between revision blocks has saved me this term."], ["samir", "Sleep beats an all-nighter every single time. Speaking as someone who tried both."]],
+    likes: ["aisha", "samir", "priya", "tom", "james"],
+  },
+  {
+    by: "priya", topic: "Jobs",
+    title: "My team is hiring two graduate engineers",
+    body: "My team is hiring two graduate engineers\n\nWe're looking for two graduate software engineers to start in September 2027. You don't need a CS degree; you need to show you can build things and learn quickly.\n\nComment \"interested\" and add me as a friend. I'll share the referral link and review your CV before you apply.",
+    comments: [["aisha", "interested! Does a History graduate with a coding portfolio count?"], ["priya", "@Aisha absolutely. Send me the portfolio link once you've added me."]],
+    likes: ["tom", "james", "aisha"],
+  },
+  {
+    by: "aisha", topic: "Events",
+    title: "Debate night: Should university be free? Wed 7pm, Main Hall",
+    body: "Debate night: Should university be free? Wed 7pm, Main Hall\n\nThe debating society is hosting an open debate, and alumni are very welcome to come back and argue! Prof. Okonkwo has kindly agreed to chair.\n\nComment if you'd like to speak for or against. Five minutes each, and nobody gets heckled (much).",
+    comments: [["james", "Happy to chair. I'll bring the stopwatch and stay strictly neutral 😉"], ["tom", "I'll argue against, just to make it interesting."]],
+    likes: ["james", "tom", "elena", "priya", "samir"],
+  },
+  {
+    by: "samir", topic: "Medicine",
+    title: "Mock interview practice for medicine applicants",
+    body: "Mock interview practice for medicine applicants\n\nA few of us junior doctors are running 20-minute mock interviews over video in January: ethics scenarios, \"why medicine?\" and the role-play stations.\n\nIf you have an interview coming up, comment with your rough dates and I'll match you with someone.",
+    comments: [["elena", "Thank you, Samir. I'll point the applicants I see your way."]],
+    likes: ["elena", "james", "aisha"],
+  },
+  {
+    by: "james", topic: "Opportunities",
+    title: "Paid research assistant role: summer 2027",
+    body: "Paid research assistant role: summer 2027\n\nThe economics department has a six-week paid summer role. You'll help clean a household survey dataset and write a short two-page note on what you found.\n\nIt's ideal if you're curious about research and want to try it without committing to a PhD. Any degree is welcome. Comment below and I'll send the details.",
+    comments: [["aisha", "Is this open to second years?"], ["james", "@Aisha yes, second and third years both."]],
+    likes: ["aisha", "priya", "samir"],
+  },
 ];
 
 const clients = {};

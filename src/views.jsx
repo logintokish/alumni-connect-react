@@ -262,7 +262,7 @@ function PostCard({ p, me, demo, following, onDone }) {
   );
 }
 
-export function People({ me, demo }) {
+export function People({ me, demo, query, setQuery }) {
   const [s, reload] = useLoad(async () => {
     if (demo) return { people: demoData.people.filter((p) => p.id !== me.id), following: new Set(demoData.follows) };
     const [people, fol] = await Promise.all([
@@ -274,7 +274,9 @@ export function People({ me, demo }) {
       following: fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following))),
     };
   }, [demo, me.id]);
-  const [q, setQ] = useState("");
+  const [localQ, setLocalQ] = useState("");
+  const q = setQuery ? query : localQ;
+  const setQ = setQuery || setLocalQ;
   return (
     <>
       <h1>Find friends</h1>
