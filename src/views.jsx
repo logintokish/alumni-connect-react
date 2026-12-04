@@ -106,10 +106,10 @@ export function Home({ me, prof, demo }) {
             )) : <p className="mut sm">No roles posted yet.</p>}
             <div className="section-head"><h2>People</h2><a href="#directory">Directory</a></div>
             {people.slice(0, 4).map((u) => (
-              <div key={u.id} className="card person" style={{ padding: 12 }}>
+              <a key={u.id} href={`#person-${u.id}`} className="card person person-link" style={{ padding: 12 }}>
                 <Avatar name={u.full_name} size={36} />
                 <div className="body sm"><strong>{u.full_name}</strong> <Tag>{roleLabel[u.role] || u.role}</Tag><div className="mut">{u.dept}</div></div>
-              </div>
+              </a>
             ))}
           </div>
         </div>
@@ -125,7 +125,7 @@ export function Feed({ kind, me, prof, demo }) {
     if (demo) return sample;
     try {
     const [ok, mine] = await Promise.all([
-      sb.from("posts").select("id,title,body,topic,created_at,profiles(full_name,role),replies(count)").eq("kind", kind).eq("status", "approved").order("created_at", { ascending: false }),
+      sb.from("posts").select("id,title,body,topic,created_at,author,profiles(full_name,role),replies(count)").eq("kind", kind).eq("status", "approved").order("created_at", { ascending: false }),
       sb.from("posts").select("id,title,status").eq("kind", kind).eq("author", me.id).neq("status", "approved"),
     ]);
     return demoData.fillIfEmpty({ ok: must(ok), mine: must(mine) }, sample, ["ok"]);
@@ -180,7 +180,7 @@ export function Feed({ kind, me, prof, demo }) {
               <article key={p.id} className="card accent person">
                 <Avatar name={p.profiles?.full_name} />
                 <div className="body">
-                  <div className="sm"><strong>{p.profiles?.full_name}</strong> <Tag>{roleLabel[p.profiles?.role] || p.profiles?.role}</Tag> <span className="mut">{p.topic} · {when(p.created_at)}</span></div>
+                  <div className="sm">{p.author ? <a href={`#person-${p.author}`} className="person-link"><strong>{p.profiles?.full_name}</strong></a> : <strong>{p.profiles?.full_name}</strong>} <Tag>{roleLabel[p.profiles?.role] || p.profiles?.role}</Tag> <span className="mut">{p.topic} · {when(p.created_at)}</span></div>
                   <h3 style={{ margin: "6px 0" }}><a href={`#post-${p.id}`} style={{ textDecoration: "none" }}>{p.title}</a></h3>
                   <p className="mut" style={{ margin: 0 }}>{excerpt(p.body, 220)}</p>
                   <p className="sm mut" style={{ margin: "8px 0 0" }}>{p.replies?.[0]?.count || 0} replies</p>
@@ -250,6 +250,30 @@ export function Post({ id, me, prof, demo }) {
   );
 }
 
+function FollowButton({ me, them, following, demo, onDone }) {
+  const [busy, setBusy] = useState(false);
+  async function toggle() {
+    if (previewOnly(demo)) return;
+    setBusy(true);
+    const { error } = following
+      ? await sb.from("follows").delete().eq("follower", me.id).eq("following", them)
+      : await sb.from("follows").insert({ follower: me.id, following: them });
+    setBusy(false);
+    if (error) {
+      if (/does not exist|schema cache/i.test(error.message || "")) {
+        return fail(new Error("In Supabase → SQL Editor, run schema-additions.sql so people can follow each other."));
+      }
+      return fail(error);
+    }
+    onDone();
+  }
+  return (
+    <button className={`btn s${following ? " g" : ""}`} disabled={busy || them === me.id} onClick={toggle}>
+      {following ? "Following" : "Follow"}
+    </button>
+  );
+}
+
 function RequestForm({ to, onDone, disabled, demo }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -260,7 +284,7 @@ function RequestForm({ to, onDone, disabled, demo }) {
     if (error) return fail(error);
     setOpen(false); setMessage(""); onDone();
   }
-  if (!open) return <button className="btn s" disabled={disabled} onClick={() => setOpen(true)}>Request a chat</button>;
+  if (!open) return <button className="btn s" disabled={disabled} onClick={() => setOpen(true)}>Ask for guidance</button>;
   return (
     <div className="ask-form">
       <textarea rows="3" placeholder="What would you like help with?" value={message} onChange={(e) => setMessage(e.target.value)} />
@@ -326,21 +350,27 @@ export function Mentors({ me, prof, demo }) {
 
 export function Directory({ me, prof, demo }) {
   const [s, reload] = useLoad(async () => {
-    const sample = { people: demoData.people.filter((u) => u.id !== me.id), sentTo: {} };
+    const sample = { people: demoData.people.filter((u) => u.id !== me.id), sentTo: {}, following: new Set(demoData.follows) };
     if (demo) return sample;
-    const [people, sent] = await Promise.all([
-      sb.from("profiles").select("id,full_name,role,dept,bio,interests").eq("verified", true).neq("id", me.id).order("full_name"),
+    const [people, sent, fol] = await Promise.all([
+      sb.from("profiles").select("id,full_name,role,dept,bio,interests,verified").neq("id", me.id).order("full_name"),
       sb.from("mentor_requests").select("to_user,status").eq("from_user", me.id),
+      sb.from("follows").select("following").eq("follower", me.id),
     ]);
-    return demoData.fillIfEmpty({ people: must(people), sentTo: Object.fromEntries(must(sent).map((x) => [x.to_user, x.status])) }, sample, ["people"]);
-  }, [demo]);
+    const following = fol.error ? new Set() : new Set(must(fol).map((x) => x.following));
+    return demoData.fillIfEmpty({
+      people: must(people),
+      sentTo: Object.fromEntries(must(sent).map((x) => [x.to_user, x.status])),
+      following,
+    }, sample, ["people"]);
+  }, [demo, me.id]);
   const [q, setQ] = useState("");
   const [role, setRole] = useState("all");
   return (
     <>
       <p className="kicker">people</p>
       <h1>Your year, plus the ones who left.</h1>
-      <p className="lead">Verified only. Search names, subjects, whatever you’re into.</p>
+      <p className="lead">Follow anyone. Open a person to see their stories and guidance books.</p>
       <div className="row" style={{ marginBottom: 14 }}>
         <input style={{ margin: 0, flex: 1 }} placeholder="Search names, departments, interests" aria-label="Search directory" value={q} onChange={(e) => setQ(e.target.value)} />
         <select style={{ margin: 0, width: "auto" }} aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}>
@@ -348,7 +378,7 @@ export function Directory({ me, prof, demo }) {
           {Object.entries(roleLabel).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
-      <Wait s={s}>{({ people, sentTo }) => {
+      <Wait s={s}>{({ people, sentTo, following }) => {
         const needle = q.trim().toLowerCase();
         const list = people.filter((u) => {
           if (role !== "all" && u.role !== role) return false;
@@ -361,15 +391,93 @@ export function Directory({ me, prof, demo }) {
             <Avatar name={u.full_name} size={48} />
             <div className="body">
               <div className="row sp">
-                <span><strong>{u.full_name}</strong> <Tag>{roleLabel[u.role] || u.role}</Tag></span>
-                {canMentor(u) && (sentTo[u.id] ? <Tag>{sentTo[u.id]}</Tag> : <RequestForm to={u.id} demo={demo} disabled={!prof.verified} onDone={reload} />)}
+                <a href={`#person-${u.id}`} className="person-link">
+                  <strong>{u.full_name}</strong> <Tag>{roleLabel[u.role] || u.role}</Tag>
+                </a>
+                <div className="row">
+                  <FollowButton me={me} them={u.id} following={following.has(u.id)} demo={demo} onDone={reload} />
+                  {canMentor(u) && (sentTo[u.id] ? <Tag>{sentTo[u.id]}</Tag> : <RequestForm to={u.id} demo={demo} disabled={!prof.verified} onDone={reload} />)}
+                </div>
               </div>
               <p className="sm mut" style={{ margin: "6px 0 0" }}>{[u.dept, u.bio, (u.interests || []).join(", ")].filter(Boolean).join(" · ") || "No details yet."}</p>
             </div>
           </div>
-        )) : <Empty title="No one matches" body="Try another search, or wait until more people are verified." />;
+        )) : <Empty title="No one matches" body="Try another search, or wait until more people join." />;
       }}</Wait>
     </>
+  );
+}
+
+export function Person({ id, me, prof, demo }) {
+  const [s, reload] = useLoad(async () => {
+    const samplePerson = demoData.people.find((p) => String(p.id) === String(id));
+    if (demo) {
+      if (!samplePerson) throw new Error("Person not found.");
+      return {
+        person: samplePerson,
+        posts: demoData.allPosts().filter((p) => p.profiles?.full_name === samplePerson.full_name),
+        guides: demoData.resources.filter((r) => r.author === id || r.profiles?.full_name === samplePerson.full_name),
+        following: demoData.follows.includes(id),
+      };
+    }
+    const [person, posts, guides, fol] = await Promise.all([
+      sb.from("profiles").select("*").eq("id", id).maybeSingle(),
+      sb.from("posts").select("id,kind,title,body,topic,created_at").eq("author", id).eq("status", "approved").order("created_at", { ascending: false }),
+      sb.from("resources").select("*").eq("author", id).order("created_at", { ascending: false }),
+      sb.from("follows").select("following").eq("follower", me.id).eq("following", id),
+    ]);
+    if (person.error) throw person.error;
+    if (!person.data) throw new Error("Person not found.");
+    const following = fol.error ? false : must(fol).length > 0;
+    const postList = posts.error ? [] : must(posts);
+    const guideList = guides.error ? [] : must(guides);
+    return { person: person.data, posts: postList, guides: guideList, following };
+  }, [id, demo, me.id]);
+  return (
+    <Wait s={s}>{({ person, posts, guides, following }) => (
+      <>
+        <p className="kicker">people</p>
+        <a href="#directory">← People</a>
+        <div className="card person" style={{ marginTop: 12 }}>
+          <Avatar name={person.full_name} size={64} />
+          <div className="body">
+            <div className="row sp">
+              <div>
+                <h1 style={{ fontSize: 32 }}>{person.full_name}</h1>
+                <p className="sm" style={{ margin: "6px 0 0" }}>
+                  <Tag>{roleLabel[person.role] || person.role}</Tag>
+                  {person.verified && <Tag gold>verified</Tag>}
+                </p>
+              </div>
+              {person.id !== me.id && (
+                <div className="row">
+                  <FollowButton me={me} them={person.id} following={following} demo={demo} onDone={reload} />
+                  {canMentor(person) && <RequestForm to={person.id} demo={demo} disabled={!prof.verified} onDone={reload} />}
+                </div>
+              )}
+            </div>
+            <p className="sm mut" style={{ margin: "10px 0 0" }}>{[person.dept, person.bio, (person.interests || []).join(", ")].filter(Boolean).join(" · ") || "No details yet."}</p>
+          </div>
+        </div>
+        <div className="section-head"><h2>Stories and posts</h2></div>
+        {posts.length ? posts.map((p) => (
+          <article key={p.id} className="card accent">
+            <div className="sm mut">{p.kind} · {when(p.created_at)}</div>
+            <h3 style={{ margin: "6px 0" }}><a href={`#post-${p.id}`}>{p.title}</a></h3>
+            <p className="mut sm" style={{ margin: 0 }}>{excerpt(p.body)}</p>
+          </article>
+        )) : <Empty title="No posts yet" body="When they publish a story or question, it will land here." />}
+        <div className="section-head"><h2>Guidance books</h2></div>
+        {guides.length ? guides.map((r) => (
+          <div key={r.id} className="card">
+            <Tag>{r.topic || "General"}</Tag>
+            <h3 style={{ margin: "6px 0 4px" }}>{r.title}</h3>
+            <p className="sm mut" style={{ margin: "0 0 8px" }}>{r.description}</p>
+            {/^https?:\/\//.test(r.url || "") && <a className="sm" href={r.url} target="_blank" rel="noopener noreferrer">Open guide</a>}
+          </div>
+        )) : <Empty title="No guidance books yet" body="Checklists, reading lists and books they share will show here." />}
+      </>
+    )}</Wait>
   );
 }
 
@@ -546,11 +654,14 @@ export function Opportunities({ me, prof, demo }) {
   );
 }
 
-export function Resources({ prof, demo }) {
+export function Resources({ me, prof, demo }) {
   const [s, reload] = useLoad(async () => {
     if (demo) return demoData.resources;
     try {
-      const list = must(await sb.from("resources").select("*").order("created_at", { ascending: false }));
+      const q = await sb.from("resources").select("*,profiles(full_name,role)").order("created_at", { ascending: false });
+      const list = q.error && /schema cache|author|profiles/i.test(q.error.message || "")
+        ? must(await sb.from("resources").select("*").order("created_at", { ascending: false }))
+        : must(q);
       return list.length ? list : demoData.resources;
     } catch {
       return demoData.resources;
@@ -558,16 +669,28 @@ export function Resources({ prof, demo }) {
   }, [demo]);
   const [f, setF] = useState({ title: "", topic: "", url: "", description: "" });
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function add() {
     if (!f.title.trim()) return;
     if (previewOnly(demo)) return;
-    const { error } = await sb.from("resources").insert({ title: f.title.trim(), topic: f.topic.trim() || null, url: f.url.trim() || null, description: f.description.trim() || null });
-    if (error) return fail(error);
-    setF({ title: "", topic: "", url: "", description: "" }); reload();
+    const { error } = await sb.from("resources").insert({
+      title: f.title.trim(),
+      topic: f.topic.trim() || null,
+      url: f.url.trim() || null,
+      description: f.description.trim() || null,
+      author: me.id,
+    });
+    if (error) {
+      if (/does not exist|schema cache|author/i.test(error.message || "")) {
+        return fail(new Error("In Supabase → SQL Editor, run schema-additions.sql so people can publish guidance books."));
+      }
+      return fail(error);
+    }
+    setF({ title: "", topic: "", url: "", description: "" }); setOpen(false); reload();
   }
   async function del(id) {
-    if (!confirm("Delete this resource?")) return;
+    if (!confirm("Delete this guide?")) return;
     const { error } = await sb.from("resources").delete().eq("id", id);
     error ? fail(error) : reload();
   }
@@ -575,29 +698,35 @@ export function Resources({ prof, demo }) {
     <>
       <p className="kicker">guides</p>
       <h1>The useful stuff.</h1>
-      <p className="lead">Checklists, deadlines, who to call. Curated by counselling.</p>
-      {isStaff(prof) && (
-        <div className="card">
-          <h3>Add a resource</h3>
-          <input placeholder="Title" aria-label="Title" value={f.title} onChange={set("title")} />
-          <input placeholder="Topic" aria-label="Topic" value={f.topic} onChange={set("topic")} />
-          <input placeholder="https://" aria-label="Link" value={f.url} onChange={set("url")} />
-          <textarea rows="2" placeholder="Short description" aria-label="Description" value={f.description} onChange={set("description")} />
-          <button className="btn" onClick={add}>Add resource</button>
-        </div>
-      )}
-      <input placeholder="Search resources" aria-label="Search resources" value={q} onChange={(e) => setQ(e.target.value)} />
+      <p className="lead">Checklists, books and notes from people here. Yours stay on your profile.</p>
+      <Composer name={prof.full_name} placeholder="Share a guidance book or checklist…" open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}>
+        <h3>Share a guide</h3>
+        <input placeholder="Title" aria-label="Title" value={f.title} onChange={set("title")} />
+        <input placeholder="Topic" aria-label="Topic" value={f.topic} onChange={set("topic")} />
+        <input placeholder="https://" aria-label="Link" value={f.url} onChange={set("url")} />
+        <textarea rows="2" placeholder="Short description" aria-label="Description" value={f.description} onChange={set("description")} />
+        <button className="btn" disabled={!prof.verified} onClick={add}>Publish guide</button>
+      </Composer>
+      <input placeholder="Search guides" aria-label="Search guides" value={q} onChange={(e) => setQ(e.target.value)} />
       <Wait s={s}>{(list) => {
         const needle = q.trim().toLowerCase();
-        const shown = list.filter((r) => !needle || [r.title, r.topic, r.description].join(" ").toLowerCase().includes(needle));
+        const shown = list.filter((r) => !needle || [r.title, r.topic, r.description, r.profiles?.full_name].join(" ").toLowerCase().includes(needle));
         return shown.length ? shown.map((r) => (
           <div key={r.id} className="card">
-            <div className="row sp"><Tag>{r.topic || "General"}</Tag>{isStaff(prof) && <button className="btn g s" onClick={() => del(r.id)}>Delete</button>}</div>
+            <div className="row sp">
+              <Tag>{r.topic || "General"}</Tag>
+              {(isStaff(prof) || r.author === me.id) && <button className="btn g s" onClick={() => del(r.id)}>Delete</button>}
+            </div>
             <h3 style={{ margin: "6px 0 4px" }}>{r.title}</h3>
             <p className="sm mut" style={{ margin: "0 0 8px" }}>{r.description}</p>
-            {/^https?:\/\//.test(r.url || "") && <a className="sm" href={r.url} target="_blank" rel="noopener noreferrer">Open resource</a>}
+            <div className="row sp">
+              {r.author && r.profiles?.full_name
+                ? <a className="sm" href={`#person-${r.author}`}>{r.profiles.full_name}</a>
+                : <span className="sm mut">Campus guide</span>}
+              {/^https?:\/\//.test(r.url || "") && <a className="sm" href={r.url} target="_blank" rel="noopener noreferrer">Open guide</a>}
+            </div>
           </div>
-        )) : <Empty title="No resources yet" body="Staff can add reading lists, application guides and useful links." />;
+        )) : <Empty title="No guides yet" body="Share a checklist, book or link. It will also show on your profile." />;
       }}</Wait>
     </>
   );
@@ -700,6 +829,43 @@ export function Profile({ me, prof, onSaved, demo, onExitPreview }) {
           {saved && <span className="ok"> Saved.</span>}
         </div>
       </div>
+      <YourWork me={me} demo={demo} />
     </>
+  );
+}
+
+function YourWork({ me, demo }) {
+  const [s] = useLoad(async () => {
+    if (demo) {
+      return {
+        posts: demoData.allPosts().filter((p) => p.profiles?.full_name === "Alex Rivera"),
+        guides: demoData.resources.filter((r) => r.author === me.id || r.profiles?.full_name === "Alex Rivera"),
+      };
+    }
+    const [posts, guides] = await Promise.all([
+      sb.from("posts").select("id,kind,title,status,created_at").eq("author", me.id).order("created_at", { ascending: false }),
+      sb.from("resources").select("id,title,topic,created_at").eq("author", me.id).order("created_at", { ascending: false }),
+    ]);
+    return {
+      posts: posts.error ? [] : must(posts),
+      guides: guides.error ? [] : must(guides),
+    };
+  }, [demo, me.id]);
+  return (
+    <Wait s={s}>{({ posts, guides }) => (
+      <>
+        <div className="section-head"><h2>Your posts</h2></div>
+        {posts.length ? posts.map((p) => (
+          <div key={p.id} className="card sm">
+            <Tag warn={p.status === "pending"} gold={p.status === "approved"}>{p.status || p.kind}</Tag>{" "}
+            <a href={`#post-${p.id}`}><strong>{p.title}</strong></a>
+          </div>
+        )) : <p className="mut sm">Nothing published yet. Stories you write will stay on your profile.</p>}
+        <div className="section-head"><h2>Your guidance books</h2></div>
+        {guides.length ? guides.map((r) => (
+          <div key={r.id} className="card sm"><Tag>{r.topic || "Guide"}</Tag> <strong>{r.title}</strong></div>
+        )) : <p className="mut sm">Share a guide from Guides and it will live here too.</p>}
+      </>
+    )}</Wait>
   );
 }

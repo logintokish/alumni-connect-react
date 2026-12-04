@@ -4,7 +4,7 @@ create table profiles(
   id uuid primary key references auth.users on delete cascade,
   full_name text, dept text, bio text, interests text[] default '{}',
   role text not null default 'student' check(role in('student','graduate','professor','counsellor','admin')),
-  verified boolean not null default false,
+  verified boolean not null default true,
   created_at timestamptz default now());
 
 create table posts(
@@ -30,8 +30,16 @@ create table mentor_requests(
 
 create table resources(
   id bigint generated always as identity primary key,
+  author uuid default auth.uid() references profiles,
   title text not null, topic text, url text, description text,
   created_at timestamptz default now());
+
+create table follows(
+  follower uuid not null default auth.uid() references profiles on delete cascade,
+  following uuid not null references profiles on delete cascade,
+  created_at timestamptz default now(),
+  primary key (follower, following),
+  check (follower <> following));
 
 create table events(
   id bigint generated always as identity primary key,
@@ -72,7 +80,7 @@ begin
     raise exception 'Sign up with your school email address.';
   end if;
   if r not in('student','graduate','professor') then r:='student'; end if;
-  insert into profiles(id,full_name,role) values(new.id,coalesce(new.raw_user_meta_data->>'full_name',split_part(new.email,'@',1)),r);
+  insert into profiles(id,full_name,role,verified) values(new.id,coalesce(new.raw_user_meta_data->>'full_name',split_part(new.email,'@',1)),r,true);
   return new;
 end $$;
 create trigger on_signup after insert on auth.users for each row execute function handle_new_user();
@@ -88,6 +96,7 @@ alter table posts enable row level security;
 alter table replies enable row level security;
 alter table mentor_requests enable row level security;
 alter table resources enable row level security;
+alter table follows enable row level security;
 alter table events enable row level security;
 alter table event_rsvps enable row level security;
 alter table opportunities enable row level security;
@@ -98,6 +107,7 @@ revoke update on profiles from authenticated, anon;
 grant update(full_name,dept,bio,interests) on profiles to authenticated;
 
 create policy "profiles read" on profiles for select to authenticated using(true);
+create policy "profiles insert own" on profiles for insert to authenticated with check(id=auth.uid());
 create policy "profiles edit own" on profiles for update to authenticated using(id=auth.uid());
 
 create policy "posts read" on posts for select to authenticated
@@ -120,7 +130,19 @@ create policy "requests create" on mentor_requests for insert to authenticated
 create policy "requests answer" on mentor_requests for update to authenticated using(to_user=auth.uid());
 
 create policy "resources read" on resources for select to authenticated using(true);
-create policy "resources staff" on resources for all to authenticated using(is_staff()) with check(is_staff());
+create policy "resources create" on resources for insert to authenticated
+  with check(author=auth.uid() and is_verified());
+create policy "resources update own" on resources for update to authenticated
+  using(author=auth.uid() or is_staff());
+create policy "resources delete own" on resources for delete to authenticated
+  using(author=auth.uid() or is_staff());
+
+create policy "follows read" on follows for select to authenticated
+  using(follower=auth.uid() or following=auth.uid());
+create policy "follows create" on follows for insert to authenticated
+  with check(follower=auth.uid());
+create policy "follows delete" on follows for delete to authenticated
+  using(follower=auth.uid());
 
 create policy "events read" on events for select to authenticated using(true);
 create policy "events staff write" on events for insert to authenticated with check(is_staff());

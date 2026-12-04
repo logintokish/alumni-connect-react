@@ -43,19 +43,19 @@ export const people = [
 
 export const blogs = [
   {
-    id: "b1", kind: "blog", status: "approved", topic: "First year", created_at: ago(4),
+    id: "b1", author: "p-priya", kind: "blog", status: "approved", topic: "First year", created_at: ago(4),
     title: "The quiet panic of the first week away",
     body: "Nobody tells you that the hard part is not the lectures. It is the Sunday evening when the corridor is too loud and you cannot work out who to sit with at dinner.\n\nI lasted three days before I rang home and pretended I was fine. I was not. What helped was a graduate from this school who said: go to one society in the first fortnight, even if you leave after twenty minutes. I went to the hiking club. I still hate hills. I did not feel invisible after that.\n\nIf you are packing this summer, pack the boring things — a mug, a lamp, the phone number of someone a year ahead. The rest you can buy.",
     profiles: P.priya, replies: [{ count: 3 }],
   },
   {
-    id: "b2", kind: "blog", status: "approved", topic: "Asking for help", created_at: ago(11),
+    id: "b2", author: "p-aisha", kind: "blog", status: "approved", topic: "Asking for help", created_at: ago(11),
     title: "I failed a paper and then I asked for help",
     body: "The first mark I got at university was a 42. I hid it. I told my parents the course was going well. I started skipping the seminar because I could not face the room.\n\nA professor here — you will know who — asked me to stay after class. Not a lecture about effort. A question: what did you actually not understand? We went through the essay line by line. The next paper was a 64. Not a miracle. A conversation.\n\nIf you are in that hole: tell someone at school before you tell anyone on the internet. That is what this place is for.",
     profiles: P.aisha, replies: [{ count: 5 }],
   },
   {
-    id: "b3", kind: "blog", status: "approved", topic: "Work", created_at: ago(18),
+    id: "b3", author: "p-tom", kind: "blog", status: "approved", topic: "Work", created_at: ago(18),
     title: "What industry actually wanted from my degree",
     body: "Recruiters did not ask me to recite theory. They asked: can you explain a messy problem to a person who does not care about your course code?\n\nThe portfolio that got me the job was three pages: one studio project, one summer repairing a community hall, one paragraph about a mistake. I wish I had started that folder in year twelve, not the week before interviews.\n\nI will read portfolios if you send a request. Be specific about what you want looked at.",
     profiles: P.tom, replies: [{ count: 2 }],
@@ -120,10 +120,12 @@ export const jobs = [
 ];
 
 export const resources = [
-  { id: "res1", title: "Personal statement checklist", topic: "Applications", description: "One page. What to cut, what to keep, and when to stop editing.", url: "https://example.edu/statement" },
-  { id: "res2", title: "Scholarship calendar", topic: "Money", description: "Deadlines for the next twelve months, including the ones that close before results day.", url: "https://example.edu/funding" },
-  { id: "res3", title: "Wellbeing and emergency contacts", topic: "Health", description: "School counselling hours, out-of-hours lines, and what to do if a friend is not safe.", url: "https://example.edu/wellbeing" },
+  { id: "res1", author: "p-elena", title: "Personal statement checklist", topic: "Applications", description: "One page. What to cut, what to keep, and when to stop editing.", url: "https://example.edu/statement", profiles: P.elena },
+  { id: "res2", author: "p-priya", title: "Scholarship calendar", topic: "Money", description: "Deadlines for the next twelve months, including the ones that close before results day.", url: "https://example.edu/funding", profiles: P.priya },
+  { id: "res3", author: "p-elena", title: "Wellbeing and emergency contacts", topic: "Health", description: "School counselling hours, out-of-hours lines, and what to do if a friend is not safe.", url: "https://example.edu/wellbeing", profiles: P.elena },
 ];
+
+export const follows = ["p-priya", "p-samir"];
 
 export const pendingPosts = [
   { id: "pend1", kind: "blog", title: "Why I came back to teach", body: "Draft for the leavers. I left for industry and returned. Still editing the middle.", profiles: { full_name: "James Okonkwo" } },

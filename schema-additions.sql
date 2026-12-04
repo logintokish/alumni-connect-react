@@ -56,3 +56,56 @@ create policy "jobs create" on opportunities for insert to authenticated
   with check(author=auth.uid() and is_verified() and (status='pending' or (status='approved' and is_staff())));
 create policy "jobs review" on opportunities for update to authenticated using(is_staff());
 create policy "jobs delete" on opportunities for delete to authenticated using(author=auth.uid() or is_staff());
+
+grant insert on profiles to authenticated;
+
+-- Follows, guidance-book authors, and a profile row for every login.
+alter table resources add column if not exists author uuid references profiles;
+create table if not exists follows(
+  follower uuid not null default auth.uid() references profiles on delete cascade,
+  following uuid not null references profiles on delete cascade,
+  created_at timestamptz default now(),
+  primary key (follower, following),
+  check (follower <> following));
+
+alter table follows enable row level security;
+
+drop policy if exists "profiles insert own" on profiles;
+create policy "profiles insert own" on profiles for insert to authenticated with check(id=auth.uid());
+
+drop policy if exists "resources staff" on resources;
+drop policy if exists "resources read" on resources;
+drop policy if exists "resources create" on resources;
+drop policy if exists "resources update own" on resources;
+drop policy if exists "resources delete own" on resources;
+create policy "resources read" on resources for select to authenticated using(true);
+create policy "resources create" on resources for insert to authenticated
+  with check(coalesce(author, auth.uid())=auth.uid() and is_verified());
+create policy "resources update own" on resources for update to authenticated
+  using(author=auth.uid() or author is null and is_staff() or is_staff());
+create policy "resources delete own" on resources for delete to authenticated
+  using(author=auth.uid() or is_staff());
+
+drop policy if exists "follows read" on follows;
+drop policy if exists "follows create" on follows;
+drop policy if exists "follows delete" on follows;
+create policy "follows read" on follows for select to authenticated
+  using(follower=auth.uid() or following=auth.uid());
+create policy "follows create" on follows for insert to authenticated
+  with check(follower=auth.uid());
+create policy "follows delete" on follows for delete to authenticated
+  using(follower=auth.uid());
+
+create or replace function handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$
+declare r text := coalesce(new.raw_user_meta_data->>'role','student');
+begin
+  if exists(select 1 from allowed_domains)
+     and not exists(select 1 from allowed_domains where lower(split_part(new.email,'@',2))=lower(domain)) then
+    raise exception 'Sign up with your school email address.';
+  end if;
+  if r not in('student','graduate','professor') then r:='student'; end if;
+  insert into profiles(id,full_name,role,verified)
+  values(new.id,coalesce(new.raw_user_meta_data->>'full_name',split_part(new.email,'@',1)),r,true)
+  on conflict (id) do nothing;
+  return new;
+end $$;

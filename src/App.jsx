@@ -3,7 +3,7 @@ import { hasSupabase, sb } from "./supabase";
 import { SCHOOL, Avatar, isStaff, useHash } from "./lib";
 import { DEMO_ME, DEMO_PROF } from "./demoData";
 import {
-  Directory, Events, Feed, Home, Mentors, Opportunities, Post, Profile, Resources, Review,
+  Directory, Events, Feed, Home, Mentors, Opportunities, Person, Post, Profile, Resources, Review,
 } from "./views";
 
 export default function App() {
@@ -27,8 +27,23 @@ export default function App() {
 
   async function loadProf(user) {
     if (!user) return setProf(null);
-    const { data } = await sb.from("profiles").select("*").eq("id", user.id).single();
-    setProf(data);
+    const { data, error } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    if (data) return setProf(data);
+    const meta = user.user_metadata || {};
+    const role = ["student", "graduate", "professor"].includes(meta.role) ? meta.role : "student";
+    const row = {
+      id: user.id,
+      full_name: meta.full_name || (user.email || "Student").split("@")[0],
+      role,
+      verified: true,
+      dept: "",
+      bio: "",
+      interests: [],
+    };
+    const { data: created, error: upsertError } = await sb.from("profiles").upsert(row).select("*").maybeSingle();
+    if (created) return setProf(created);
+    if (error || upsertError) console.warn(upsertError || error);
+    setProf(row);
   }
   useEffect(() => {
     if (!hasSupabase || !sb) {
@@ -55,7 +70,8 @@ export default function App() {
   const profile = prof || (demo ? DEMO_PROF : null);
   if (!profile) return <p className="mut" style={{ padding: 24 }}>Loading your profile…</p>;
 
-  const [name, id] = view.split("-");
+  const [name, ...rest] = view.split("-");
+  const id = rest.join("-");
   const items = [
     ["home", "Home"], ["blogs", "Stories"], ["discussions", "Talk"],
     ["directory", "People"], ["mentors", "Mentors"], ["events", "Events"],
@@ -105,6 +121,7 @@ export default function App() {
       <main>
         {name === "discussions" ? <Feed kind="discussion" {...props} />
           : name === "post" ? <Post id={id} {...props} />
+          : name === "person" ? <Person id={id} {...props} />
           : name === "mentors" ? <Mentors {...props} />
           : name === "directory" ? <Directory {...props} />
           : name === "events" ? <Events {...props} />
@@ -151,6 +168,7 @@ function Auth({ onPreview }) {
     if (!hasSupabase || !sb) {
       return setMsg("This deploy has no database keys. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Render, then redeploy.");
     }
+    const origin = typeof window !== "undefined" ? window.location.origin : undefined;
     if (mode === "in") {
       const { error } = await sb.auth.signInWithPassword({ email: f.email.trim(), password: f.pw });
       if (!error) return;
@@ -159,15 +177,21 @@ function Auth({ onPreview }) {
         setInfo("Open Authentication → Providers → Email, turn Email on, save, and leave Confirm email off.");
       } else if (/invalid login credentials/i.test(error.message)) {
         setMsg("No account for this email yet, or the password is wrong.");
-        setInfo("First time here? Create an account. If you already signed up, turn off Confirm email in Supabase (Authentication → Providers → Email), then try again.");
-      } else if (/confirm/i.test(error.message)) {
-        setMsg("This account was created before confirmation was turned off.");
-        setInfo("In Supabase SQL Editor run: update auth.users set email_confirmed_at = now() where email_confirmed_at is null; Then sign in again. Or Authentication → Users → open the user → Confirm email.");
+        setInfo("First time here? Create an account. If you already signed up, in Supabase turn Confirm email off (Authentication → Providers → Email) and run confirm-users.sql, then try again.");
+      } else if (/confirm|not confirmed/i.test(error.message)) {
+        setMsg("This account still needs email confirmation.");
+        setInfo("In Supabase SQL Editor run confirm-users.sql from this project, then sign in again. Also add this site under Authentication → URL Configuration.");
+      } else if (/failed to fetch|network/i.test(error.message)) {
+        setMsg("Cannot reach the database from this site.");
+        setInfo("In Supabase → Authentication → URL Configuration, add this site as a Site URL: " + origin);
       } else setMsg(error.message);
     } else {
       const { data, error } = await sb.auth.signUp({
         email: f.email.trim(), password: f.pw,
-        options: { data: { full_name: f.name.trim(), role: f.role } },
+        options: {
+          data: { full_name: f.name.trim(), role: f.role },
+          emailRedirectTo: origin,
+        },
       });
       if (error) {
         if (/email logins are disabled/i.test(error.message)) {
@@ -178,8 +202,10 @@ function Auth({ onPreview }) {
         return setMsg(error.message);
       }
       if (!data.session) {
+        const { error: signInError } = await sb.auth.signInWithPassword({ email: f.email.trim(), password: f.pw });
+        if (!signInError) return;
         setMode("in");
-        setInfo("Account created, but this project requires a confirmation email. If none arrives, in Supabase go to Authentication → Providers → Email and turn Confirm email off, then sign in.");
+        setInfo("Account created. If sign-in fails, turn Confirm email off in Supabase (Authentication → Providers → Email), run confirm-users.sql, and add this site under Authentication → URL Configuration.");
       }
     }
   }

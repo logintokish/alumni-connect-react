@@ -129,6 +129,8 @@ main{max-width:1080px;margin:auto;padding:22px 16px 48px}
 }
 .person{display:flex;gap:14px;align-items:flex-start}
 .person .body{flex:1;min-width:0}
+.person-link{color:inherit}
+.person-link:hover strong{color:var(--lime-text)}
 .ask-form{flex-basis:100%;width:100%;margin-top:8px}
 .kicker{font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--lime-text);margin:0 0 10px}
 
