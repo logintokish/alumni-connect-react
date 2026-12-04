@@ -1,9 +1,9 @@
 :root{
-  --fb:#8c1d40;
-  --fb-dark:#6f1532;
-  --fb-navy:#5c1028;
+  --fb:#1d3a6e;
+  --fb-dark:#152c55;
+  --fb-navy:#0f2347;
   --gold:#f2b632;
-  --bg:#f3eeea;
+  --bg:#eef1f6;
   --card:#fff;
   --ink:#1c1e21;
   --mut:#65676b;
@@ -144,7 +144,7 @@ footer{display:none}
 .auth-page{min-height:100vh;display:grid;background:#fff}
 .auth-brand{background:var(--fb-navy);color:#fff;padding:48px 24px}
 .auth-brand h1{color:#fff;font-size:clamp(32px,7vw,52px);max-width:16ch}
-.auth-brand p{color:#f1dfe4;max-width:36ch;font-size:17px}
+.auth-brand p{color:#d9e1ef;max-width:36ch;font-size:17px}
 .kicker{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px;color:var(--gold)}
 .auth-wrap{padding:24px;display:flex;justify-content:center}
 .auth{width:100%;max-width:420px}
