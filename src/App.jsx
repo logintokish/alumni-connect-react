@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sb } from "./supabase";
+import { hasSupabase, sb } from "./supabase";
 import { SCHOOL, Avatar, isStaff, useHash } from "./lib";
 import { DEMO_ME, DEMO_PROF } from "./demoData";
 import {
@@ -7,10 +7,10 @@ import {
 } from "./views";
 
 export default function App() {
-  const [me, setMe] = useState(undefined);
+  const [me, setMe] = useState(hasSupabase ? undefined : null);
   const [prof, setProf] = useState(null);
   const [menu, setMenu] = useState(false);
-  const [preview, setPreview] = useState(() => sessionStorage.getItem("ac-preview") === "1");
+  const [preview, setPreview] = useState(() => !hasSupabase || sessionStorage.getItem("ac-preview") === "1");
   const view = useHash();
 
   function enterPreview() {
@@ -19,6 +19,7 @@ export default function App() {
     if (!location.hash || location.hash === "#") location.hash = "home";
   }
   function exitPreview() {
+    if (!hasSupabase) return;
     sessionStorage.removeItem("ac-preview");
     setPreview(false);
     location.hash = "";
@@ -30,6 +31,11 @@ export default function App() {
     setProf(data);
   }
   useEffect(() => {
+    if (!hasSupabase || !sb) {
+      setMe(null);
+      setPreview(true);
+      return undefined;
+    }
     const { data } = sb.auth.onAuthStateChange((_e, s) => {
       const user = s?.user ?? null;
       setMe(user);
@@ -88,7 +94,13 @@ export default function App() {
           </a>
         </div>
       </header>
-      {demo && <div className="banner">Sample campus so you can see the product. Stories, people, events and jobs are examples — create an account to use the live network.</div>}
+      {demo && (
+        <div className="banner">
+          {hasSupabase
+            ? "Sample campus so you can see the product. Stories, people, events and jobs are examples — create an account to use the live network."
+            : "This deploy has no database keys, so you are in sample mode. In Render → Environment add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, then trigger a new deploy."}
+        </div>
+      )}
       {!demo && !profile.verified && <div className="banner">Your account is waiting for verification. You can read everything; posting unlocks after the counselling team confirms you.</div>}
       <main>
         {name === "discussions" ? <Feed kind="discussion" {...props} />
@@ -136,6 +148,9 @@ function Auth({ onPreview }) {
     setMsg(""); setInfo("");
     if (mode === "up" && !f.name.trim()) return setMsg("Add your full name.");
     if (!f.email || f.pw.length < 8) return setMsg("Enter your email and a password of at least 8 characters.");
+    if (!hasSupabase || !sb) {
+      return setMsg("This deploy has no database keys. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Render, then redeploy.");
+    }
     if (mode === "in") {
       const { error } = await sb.auth.signInWithPassword({ email: f.email.trim(), password: f.pw });
       if (!error) return;
