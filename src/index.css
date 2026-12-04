@@ -85,6 +85,20 @@ main{max-width:1120px;margin:auto;padding:16px 12px 40px}
 .person .body{flex:1;min-width:0}
 .suggest{margin:10px 0}
 .suggest .btn{margin-top:6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.btn.add{white-space:nowrap;min-width:108px}
+.friend-strip{overflow:hidden}
+.friend-row{
+  display:flex;gap:10px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin
+}
+.friend-card{
+  flex:0 0 148px;display:flex;flex-direction:column;align-items:center;gap:6px;
+  text-align:center;background:var(--soft);border:1px solid var(--line);
+  border-radius:8px;padding:12px 8px
+}
+.friend-card strong{font-size:13px;line-height:1.2}
+.friend-photo{text-decoration:none}
 
 .fb-grid{display:grid;grid-template-columns:200px minmax(0,1fr) 280px;gap:16px;align-items:start}
 .fb-side,.fb-rail{position:sticky;top:60px}

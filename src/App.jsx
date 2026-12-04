@@ -96,7 +96,7 @@ export default function App() {
           </form>
           <nav className="topnav" aria-label="Main">
             <a href="#home" className={cur === "home" ? "on" : ""}>Home</a>
-            <a href="#people" className={cur === "people" ? "on" : ""}>People</a>
+            <a href="#people" className={cur === "people" ? "on" : ""}>Friends</a>
             <a href="#profile" className={cur === "profile" ? "on" : ""}>Me</a>
           </nav>
           <a className="who" href="#profile">
@@ -113,14 +113,14 @@ export default function App() {
         </div>
       )}
       <main>
-        {name === "people" ? <People {...props} />
+        {name === "people" || name === "directory" || name === "mentors" ? <People {...props} />
           : name === "person" ? <Person id={id} {...props} />
           : name === "profile" ? <Profile {...props} onSaved={() => loadProf(me)} onExitPreview={exitPreview} />
           : <CampusFeed {...props} />}
       </main>
       <nav className="dock" aria-label="Primary">
         <a href="#home" className={cur === "home" ? "on" : ""}>Home</a>
-        <a href="#people" className={cur === "people" ? "on" : ""}>People</a>
+        <a href="#people" className={cur === "people" ? "on" : ""}>Friends</a>
         <a href="#profile" className={cur === "profile" ? "on" : ""}>Me</a>
       </nav>
     </>

@@ -9,14 +9,19 @@ function previewOnly(demo) {
   return true;
 }
 
-function FollowButton({ me, them, following, demo, onDone }) {
+function FollowButton({ me, them, following, demo, onDone, big }) {
   const [busy, setBusy] = useState(false);
-  async function toggle() {
+  const mine = String(me?.id || "");
+  const theirs = String(them || "");
+  async function toggle(e) {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    if (!theirs || theirs === mine) return;
     if (previewOnly(demo)) return;
     setBusy(true);
     const { error } = following
-      ? await sb.from("follows").delete().eq("follower", me.id).eq("following", them)
-      : await sb.from("follows").insert({ follower: me.id, following: them });
+      ? await sb.from("follows").delete().eq("follower", mine).eq("following", theirs)
+      : await sb.from("follows").insert({ follower: mine, following: theirs });
     setBusy(false);
     if (error) {
       if (/does not exist|schema cache/i.test(error.message || "")) {
@@ -26,10 +31,10 @@ function FollowButton({ me, them, following, demo, onDone }) {
     }
     onDone();
   }
-  if (them === me.id) return null;
+  if (!theirs || theirs === mine) return null;
   return (
-    <button className={`btn s${following ? " g" : ""}`} disabled={busy} onClick={toggle}>
-      {following ? "Following" : "Follow"}
+    <button type="button" className={`btn add${big ? "" : " s"}${following ? " g" : ""}`} disabled={busy} onClick={toggle}>
+      {following ? "Friends" : "Add friend"}
     </button>
   );
 }
@@ -59,10 +64,10 @@ export function CampusFeed({ me, prof, demo }) {
       return {
         posts: must(fallback),
         people: people.error ? [] : must(people),
-        following: fol.error ? new Set() : new Set(must(fol).map((x) => x.following)),
+        following: fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following))),
       };
     }
-    const following = fol.error ? new Set() : new Set(must(fol).map((x) => x.following));
+    const following = fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following)));
     const liked = likes.error ? new Set() : new Set(must(likes).map((x) => x.post_id));
     const list = (posts.error ? [] : must(posts)).map((p) => ({ ...p, liked: liked.has(p.id) }));
     return { posts: list, people: people.error ? [] : must(people), following };
@@ -86,7 +91,7 @@ export function CampusFeed({ me, prof, demo }) {
           <span>{prof.full_name}</span>
         </a>
         <a href="#home">News Feed</a>
-        <a href="#people">People</a>
+        <a href="#people">Friends</a>
         <a href="#profile">My profile</a>
       </aside>
       <div className="fb-main">
@@ -106,14 +111,12 @@ export function CampusFeed({ me, prof, demo }) {
         </div>
         <Wait s={s}>{({ posts, people, following }) => (
           <>
+            <FriendStrip me={me} people={people} following={following} demo={demo} onDone={reload} />
             {posts.length ? posts.map((p) => (
               <PostCard key={p.id} p={p} me={me} demo={demo} following={following} onDone={reload} />
             )) : (
               <Empty title="No posts yet" body="Be the first. Run seed.sql in Supabase to load a campus, or write something above." />
             )}
-            <div className="fb-mobile-people">
-              <PeopleRail me={me} people={people} following={following} demo={demo} onDone={reload} />
-            </div>
           </>
         )}</Wait>
       </div>
@@ -126,17 +129,42 @@ export function CampusFeed({ me, prof, demo }) {
   );
 }
 
+function FriendStrip({ me, people, following, demo, onDone }) {
+  const list = (people || []).filter((u) => String(u.id) !== String(me.id));
+  if (!list.length) return null;
+  return (
+    <section className="card friend-strip">
+      <div className="row sp">
+        <h3 style={{ margin: 0 }}>People you may know</h3>
+        <a className="sm" href="#people">See all</a>
+      </div>
+      <div className="friend-row">
+        {list.slice(0, 8).map((u) => (
+          <div key={u.id} className="friend-card">
+            <a href={`#person-${u.id}`} className="friend-photo">
+              <Avatar name={u.full_name} size={72} />
+            </a>
+            <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
+            <span className="sm mut">{u.dept || roleLabel[u.role]}</span>
+            <FollowButton me={me} them={u.id} following={following.has(String(u.id))} demo={demo} onDone={onDone} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function PeopleRail({ me, people, following, demo, onDone }) {
   return (
     <div className="card">
-      <h3>People you may know</h3>
+      <h3>Add friends</h3>
       {people.length ? people.slice(0, 6).map((u) => (
         <div key={u.id} className="person suggest">
           <Avatar name={u.full_name} size={36} />
           <div className="body">
             <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
             <div className="sm mut">{u.dept || roleLabel[u.role]}</div>
-            <FollowButton me={me} them={u.id} following={following.has(u.id)} demo={demo} onDone={onDone} />
+            <FollowButton me={me} them={u.id} following={following.has(String(u.id))} demo={demo} onDone={onDone} />
           </div>
         </div>
       )) : <p className="sm mut">Run seed.sql so classmates show up here.</p>}
@@ -170,9 +198,15 @@ function PostCard({ p, me, demo, following, onDone }) {
       <div className="person">
         <Avatar name={p.profiles?.full_name} size={40} />
         <div className="body">
-          <a href={p.author ? `#person-${p.author}` : "#people"}><strong>{p.profiles?.full_name}</strong></a>
-          {p.author && following?.has(p.author) && <span className="sm mut"> · following</span>}
-          <div className="sm mut">{whenRel(p.created_at)}{p.topic ? ` · ${p.topic}` : ""}</div>
+          <div className="row sp">
+            <div>
+              <a href={p.author ? `#person-${p.author}` : "#people"}><strong>{p.profiles?.full_name}</strong></a>
+              <div className="sm mut">{whenRel(p.created_at)}{p.topic ? ` · ${p.topic}` : ""}</div>
+            </div>
+            {p.author && (
+              <FollowButton me={me} them={p.author} following={following?.has(String(p.author))} demo={demo} onDone={onDone} />
+            )}
+          </div>
         </div>
       </div>
       {p.title && p.title !== p.body.slice(0, 80) && <h3 className="post-title">{p.title}</h3>}
@@ -221,14 +255,14 @@ export function People({ me, demo }) {
     ]);
     return {
       people: must(people),
-      following: fol.error ? new Set() : new Set(must(fol).map((x) => x.following)),
+      following: fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following))),
     };
   }, [demo, me.id]);
   const [q, setQ] = useState("");
   return (
     <>
-      <h1>People</h1>
-      <p className="lead">Find classmates, follow them, read what they posted.</p>
+      <h1>Find friends</h1>
+      <p className="lead">Connect with anyone on campus. Add friend, then read their wall.</p>
       <input placeholder="Search people" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
       <Wait s={s}>{({ people, following }) => {
         const needle = q.trim().toLowerCase();
@@ -245,7 +279,7 @@ export function People({ me, demo }) {
                   <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
                   <div className="sm mut">{u.dept || roleLabel[u.role]}</div>
                   <p className="sm" style={{ margin: "6px 0 10px" }}>{u.bio}</p>
-                  <FollowButton me={me} them={u.id} following={following.has(u.id)} demo={demo} onDone={reload} />
+                  <FollowButton me={me} them={u.id} following={following.has(String(u.id))} demo={demo} onDone={reload} big />
                 </div>
               </div>
             ))}
@@ -287,7 +321,7 @@ export function Person({ id, me, demo }) {
           <div>
             <h1>{person.full_name}</h1>
             <p className="mut">{person.dept || roleLabel[person.role]}</p>
-            {person.id !== me.id && <FollowButton me={me} them={person.id} following={following} demo={demo} onDone={reload} />}
+            {String(person.id) !== String(me.id) && <FollowButton me={me} them={person.id} following={following} demo={demo} onDone={reload} big />}
           </div>
         </div>
         {person.bio && <div className="card"><h3>About</h3><p style={{ margin: 0 }}>{person.bio}</p></div>}
