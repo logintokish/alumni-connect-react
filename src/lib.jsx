@@ -1,4 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { sb } from "./supabase";
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+// Phone photos are often larger than the 5 MB bucket limit, so scale them down to a JPEG first.
+async function shrinkImage(file, maxSide) {
+  if (file.type === "image/gif" || !window.createImageBitmap) return file;
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  if (scale === 1 && file.size < MAX_IMAGE_BYTES / 2) return file;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+  return blob ? new File([blob], "photo.jpg", { type: "image/jpeg" }) : file;
+}
+
+export async function uploadImage(bucket, userId, file, maxSide = 1600) {
+  if (!file?.type?.startsWith("image/")) throw new Error("Please choose an image (JPG, PNG, WebP or GIF).");
+  const img = await shrinkImage(file, maxSide);
+  if (img.size > MAX_IMAGE_BYTES) throw new Error("That image is over 5 MB. Please choose a smaller one.");
+  const ext = img.type === "image/jpeg" ? "jpg" : img.type.split("/")[1];
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await sb.storage.from(bucket).upload(path, img, { contentType: img.type });
+  if (error) {
+    if (/bucket not found/i.test(error.message)) throw new Error("Image storage isn't set up yet. In Supabase SQL Editor run photos.sql.");
+    throw error;
+  }
+  return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+}
 
 const rawSchool = import.meta.env.VITE_SCHOOL_NAME || "";
 export const SCHOOL = !rawSchool || /\[Your School/i.test(rawSchool) ? "your school" : rawSchool;
@@ -28,10 +59,11 @@ export function Tag({ children, gold, warn }) {
 }
 
 const AVATAR_BG = ["#1d3a6e", "#b8860b", "#2f7d4f", "#c0562b", "#5b3f8c", "#1f6f7a"];
-export function Avatar({ name, size = 40 }) {
+export function Avatar({ name, size = 40, url }) {
   const initials = (name || "?")
     .split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const i = (name || "x").split("").reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_BG.length;
+  if (url) return <img className="avatar" src={url} alt="" style={{ width: size, height: size }} />;
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: Math.max(11, size * 0.34), background: AVATAR_BG[i] }} aria-hidden="true">
       {initials}
@@ -49,12 +81,16 @@ export function useHash() {
   return v;
 }
 
+// Reloading the same view keeps the old data on screen until the new data arrives.
 export function useLoad(fn, deps) {
   const [s, setS] = useState({ loading: true });
   const [n, setN] = useState(0);
+  const key = JSON.stringify(deps);
+  const lastKey = useRef(key);
   useEffect(() => {
     let live = true;
-    setS({ loading: true });
+    if (lastKey.current !== key) setS({ loading: true });
+    lastKey.current = key;
     fn().then((data) => live && setS({ data }), (e) => live && setS({ error: e.message }));
     return () => { live = false; };
   }, [...deps, n]);

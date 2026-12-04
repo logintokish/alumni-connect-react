@@ -80,7 +80,7 @@ export default function App() {
 
   const [name, ...rest] = view.split("-");
   const id = rest.join("-");
-  const props = { me: { ...user, full_name: profile.full_name }, prof: profile, demo };
+  const props = { me: { ...user, full_name: profile.full_name, avatar_url: profile.avatar_url }, prof: profile, demo };
   const cur = name === "person" ? "people" : (name || "home");
 
   function search(e) {
@@ -113,7 +113,7 @@ export default function App() {
             <a href="#profile" className={cur === "profile" ? "on" : ""}>Me</a>
           </nav>
           <a className="who" href="#profile">
-            <Avatar name={profile.full_name} size={32} />
+            <Avatar name={profile.full_name} url={profile.avatar_url} size={32} />
             <span>{profile.full_name.split(" ")[0]}</span>
           </a>
         </div>
