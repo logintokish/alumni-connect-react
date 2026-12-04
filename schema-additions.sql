@@ -109,3 +109,37 @@ begin
   on conflict (id) do nothing;
   return new;
 end $$;
+
+-- Live campus feed: post, comment and like without a staff queue.
+alter table posts alter column status set default 'approved';
+
+drop policy if exists "posts create" on posts;
+create policy "posts create" on posts for insert to authenticated
+  with check(author=auth.uid());
+
+drop policy if exists "posts read" on posts;
+create policy "posts read" on posts for select to authenticated
+  using(status='approved' or author=auth.uid() or is_staff());
+
+drop policy if exists "replies create" on replies;
+create policy "replies create" on replies for insert to authenticated
+  with check(author=auth.uid());
+
+drop policy if exists "replies read" on replies;
+create policy "replies read" on replies for select to authenticated using(true);
+
+create table if not exists post_likes(
+  post_id bigint not null references posts on delete cascade,
+  user_id uuid not null default auth.uid() references profiles on delete cascade,
+  created_at timestamptz default now(),
+  primary key(post_id, user_id));
+alter table post_likes enable row level security;
+drop policy if exists "likes read" on post_likes;
+drop policy if exists "likes create" on post_likes;
+drop policy if exists "likes delete" on post_likes;
+create policy "likes read" on post_likes for select to authenticated using(true);
+create policy "likes create" on post_likes for insert to authenticated with check(user_id=auth.uid());
+create policy "likes delete" on post_likes for delete to authenticated using(user_id=auth.uid());
+
+drop policy if exists "follows read" on follows;
+create policy "follows read" on follows for select to authenticated using(true);

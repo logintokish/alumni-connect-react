@@ -12,7 +12,7 @@ create table posts(
   author uuid not null default auth.uid() references profiles,
   kind text not null check(kind in('blog','discussion')),
   title text not null, body text not null, topic text,
-  status text not null default 'pending' check(status in('pending','approved','rejected')),
+  status text not null default 'approved' check(status in('pending','approved','rejected')),
   created_at timestamptz default now());
 
 create table replies(
@@ -113,14 +113,14 @@ create policy "profiles edit own" on profiles for update to authenticated using(
 create policy "posts read" on posts for select to authenticated
   using(status='approved' or author=auth.uid() or is_staff());
 create policy "posts create" on posts for insert to authenticated
-  with check(author=auth.uid() and status='pending' and is_verified());
+  with check(author=auth.uid());
 create policy "posts review" on posts for update to authenticated using(is_staff());
 create policy "posts delete" on posts for delete to authenticated using(author=auth.uid() or is_staff());
 
 create policy "replies read" on replies for select to authenticated
   using(exists(select 1 from posts p where p.id=post_id and (p.status='approved' or is_staff())));
 create policy "replies create" on replies for insert to authenticated
-  with check(author=auth.uid() and is_verified());
+  with check(author=auth.uid());
 create policy "replies delete" on replies for delete to authenticated using(author=auth.uid() or is_staff());
 
 create policy "requests read" on mentor_requests for select to authenticated
@@ -137,8 +137,17 @@ create policy "resources update own" on resources for update to authenticated
 create policy "resources delete own" on resources for delete to authenticated
   using(author=auth.uid() or is_staff());
 
-create policy "follows read" on follows for select to authenticated
-  using(follower=auth.uid() or following=auth.uid());
+create table post_likes(
+  post_id bigint not null references posts on delete cascade,
+  user_id uuid not null default auth.uid() references profiles on delete cascade,
+  created_at timestamptz default now(),
+  primary key(post_id, user_id));
+alter table post_likes enable row level security;
+create policy "likes read" on post_likes for select to authenticated using(true);
+create policy "likes create" on post_likes for insert to authenticated with check(user_id=auth.uid());
+create policy "likes delete" on post_likes for delete to authenticated using(user_id=auth.uid());
+
+create policy "follows read" on follows for select to authenticated using(true);
 create policy "follows create" on follows for insert to authenticated
   with check(follower=auth.uid());
 create policy "follows delete" on follows for delete to authenticated

@@ -1,13 +1,22 @@
-# Alumni Connect (React + Supabase)
+# Campus (college network)
 
-A private school network: blogs, discussions, a people directory, mentors, events, jobs and counselling-staff review.
+A private Facebook-style campus: news feed, people, follow, like and comment. Data lives in Supabase.
 
 ## Setup
 
-1. Supabase → SQL Editor: run `schema.sql` (set your school's email domain in `allowed_domains` first).
-   If you already ran an older `schema.sql`, run `schema-additions.sql` instead — it adds events, RSVPs, jobs, follows and guidance-book authors.
-2. Copy `.env.example` to `.env` and paste your anon key (Project Settings → API). Set `VITE_SCHOOL_NAME`.
-3. `npm install` then `npm run dev`
-4. In Supabase → Authentication → Providers → Email: turn **Email** on, then turn **Confirm email** off (otherwise you cannot sign in until a confirmation email arrives). Save.
-5. Create an account in the app, then run the "first admin" SQL at the bottom of `schema.sql` with your email.
-6. Deploy: `npm run build`, set the same three `VITE_` variables on the host, and add the live site URL under Supabase Authentication → URL Configuration (Site URL + Redirect URLs). For Render that is `https://alumni-connect-react.onrender.com`.
+1. Supabase → SQL Editor, in this order:
+   - `schema.sql` (new project) **or** `schema-additions.sql` (existing project)
+   - `seed.sql` (loads 6 classmates, posts, comments, follows)
+   - `confirm-users.sql` if old accounts cannot sign in
+2. Authentication → Providers → Email: Email **on**, Confirm email **off**
+3. Authentication → URL Configuration: add your live site, e.g. `https://alumni-connect-react-1.onrender.com` and `https://alumni-connect-react-1.onrender.com/**`
+4. Copy `.env.example` to `.env` with your anon key. Set `VITE_SCHOOL_NAME`.
+5. `npm install` then `npm run dev`
+
+Seed logins (password `Campus123!`):
+
+- `priya.nair@campus.edu`
+- `aisha.rahman@campus.edu`
+- `james.okonkwo@campus.edu`
+
+On Render: build `npm run build`, publish `dist`, set the three `VITE_` env vars, then **Clear build cache & deploy**.

@@ -7,6 +7,14 @@ export const when = (d) =>
   new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 export const whenTime = (d) =>
   new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+export const whenRel = (d) => {
+  const s = Math.round((Date.now() - new Date(d).getTime()) / 1000);
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.max(1, Math.floor(s / 60))}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 604800) return `${Math.floor(s / 86400)}d`;
+  return when(d);
+};
 export const must = ({ data, error }) => { if (error) throw error; return data; };
 export const fail = (e) => alert(e.message || e);
 export const isStaff = (p) => p && ["counsellor", "admin"].includes(p.role);
@@ -19,7 +27,7 @@ export function Tag({ children, gold, warn }) {
   return <span className={`tag${gold ? " gold" : ""}${warn ? " warn" : ""}`}>{children}</span>;
 }
 
-const AVATAR_BG = ["#d6ff3c", "#8ab4ff", "#ff8a65", "#5eead4", "#e9a8ff", "#ffe566"];
+const AVATAR_BG = ["#1877f2", "#42b72a", "#f02849", "#e7a33e", "#8a3ffc", "#00a4bd"];
 export function Avatar({ name, size = 40 }) {
   const initials = (name || "?")
     .split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
