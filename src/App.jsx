@@ -83,8 +83,11 @@ export default function App() {
       <header>
         <div className="bar">
           <a className="brand" href="#home">
-            <span className="mark">f</span>
-            <strong>{SCHOOL === "your school" ? "Campus" : SCHOOL}</strong>
+            <span className="mark">AC</span>
+            <span className="brand-text">
+              <strong>Alumni Connect</strong>
+              {SCHOOL !== "your school" && <em>{SCHOOL}</em>}
+            </span>
           </a>
           <form className="search" onSubmit={search}>
             <input
@@ -164,13 +167,13 @@ function Auth({ onPreview }) {
   return (
     <div className="auth-page">
       <section className="auth-brand">
-        <p className="kicker">the college network</p>
+        <p className="kicker">Alumni Connect · the college network</p>
         <h1>Connect with people from your school.</h1>
-        <p>A private campus Facebook: feed, profiles, follow, like and comment. What you post is live.</p>
+        <p>Students, alumni and staff in one private network: feed, profiles, add friends, like and comment.</p>
       </section>
       <div className="auth-wrap">
         <form className="card auth" onSubmit={submit}>
-          <h2>{mode === "in" ? "Log in" : "Join campus"}</h2>
+          <h2>{mode === "in" ? "Log in" : "Join Alumni Connect"}</h2>
           {msg && <p className="err">{msg}</p>}
           {info && <p className="sm mut">{info}</p>}
           {mode === "up" && <>

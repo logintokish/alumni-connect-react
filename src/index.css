@@ -1,8 +1,9 @@
 :root{
-  --fb:#1877f2;
-  --fb-dark:#166fe5;
-  --fb-navy:#3b5998;
-  --bg:#e9ebee;
+  --fb:#8c1d40;
+  --fb-dark:#6f1532;
+  --fb-navy:#5c1028;
+  --gold:#f2b632;
+  --bg:#f3eeea;
   --card:#fff;
   --ink:#1c1e21;
   --mut:#65676b;
@@ -60,9 +61,11 @@ header{
 .brand{display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:800}
 .brand:hover{text-decoration:none}
 .mark{
-  width:32px;height:32px;border-radius:8px;background:#fff;color:var(--fb-navy);
-  display:grid;place-items:center;font:800 22px/1 Georgia,serif
+  width:34px;height:34px;border-radius:50%;background:var(--gold);color:var(--fb-navy);
+  display:grid;place-items:center;font:800 14px/1 Georgia,serif;letter-spacing:-.02em
 }
+.brand-text{display:flex;flex-direction:column;line-height:1.1}
+.brand-text em{font-style:normal;font-size:11px;font-weight:600;opacity:.8}
 .search{flex:1;max-width:420px}
 .search input{margin:0;border-radius:999px;background:#fff}
 .topnav{display:flex;gap:4px}
@@ -141,8 +144,8 @@ footer{display:none}
 .auth-page{min-height:100vh;display:grid;background:#fff}
 .auth-brand{background:var(--fb-navy);color:#fff;padding:48px 24px}
 .auth-brand h1{color:#fff;font-size:clamp(32px,7vw,52px);max-width:16ch}
-.auth-brand p{color:#dfe3ee;max-width:36ch;font-size:17px}
-.kicker{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px;color:#9cb4e8}
+.auth-brand p{color:#f1dfe4;max-width:36ch;font-size:17px}
+.kicker{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin:0 0 10px;color:var(--gold)}
 .auth-wrap{padding:24px;display:flex;justify-content:center}
 .auth{width:100%;max-width:420px}
 

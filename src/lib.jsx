@@ -27,7 +27,7 @@ export function Tag({ children, gold, warn }) {
   return <span className={`tag${gold ? " gold" : ""}${warn ? " warn" : ""}`}>{children}</span>;
 }
 
-const AVATAR_BG = ["#1877f2", "#42b72a", "#f02849", "#e7a33e", "#8a3ffc", "#00a4bd"];
+const AVATAR_BG = ["#8c1d40", "#2f7d4f", "#c0562b", "#b8860b", "#5b3f8c", "#1f6f7a"];
 export function Avatar({ name, size = 40 }) {
   const initials = (name || "?")
     .split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
