@@ -61,6 +61,16 @@ export default function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const [requests, setRequests] = useState(0);
+  useEffect(() => {
+    if (!me || !sb) return setRequests(0);
+    const load = () => sb.from("follows").select("follower", { count: "exact", head: true }).eq("following", me.id).eq("status", "pending")
+      .then(({ count, error }) => setRequests(error ? 0 : count || 0));
+    load();
+    window.addEventListener("friends-changed", load);
+    return () => window.removeEventListener("friends-changed", load);
+  }, [me, view]);
+
   if (me === undefined && !preview) return <p className="mut" style={{ padding: 24 }}>Loading…</p>;
   if (!me && !preview) return <Auth onPreview={enterPreview} />;
   const demo = preview && !me;
@@ -99,7 +109,7 @@ export default function App() {
           </form>
           <nav className="topnav" aria-label="Main">
             <a href="#home" className={cur === "home" ? "on" : ""}>Home</a>
-            <a href="#people" className={cur === "people" ? "on" : ""}>Friends</a>
+            <a href="#people" className={cur === "people" ? "on" : ""}>Friends{requests > 0 && <span className="badge">{requests}</span>}</a>
             <a href="#profile" className={cur === "profile" ? "on" : ""}>Me</a>
           </nav>
           <a className="who" href="#profile">
@@ -123,7 +133,7 @@ export default function App() {
       </main>
       <nav className="dock" aria-label="Primary">
         <a href="#home" className={cur === "home" ? "on" : ""}>Home</a>
-        <a href="#people" className={cur === "people" ? "on" : ""}>Friends</a>
+        <a href="#people" className={cur === "people" ? "on" : ""}>Friends{requests > 0 && <span className="badge">{requests}</span>}</a>
         <a href="#profile" className={cur === "profile" ? "on" : ""}>Me</a>
       </nav>
     </>

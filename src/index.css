@@ -91,6 +91,17 @@ main{max-width:1120px;margin:auto;padding:16px 12px 40px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sp{justify-content:space-between}
 .btn.add{white-space:nowrap;min-width:108px}
+.btn-pair{display:inline-flex;gap:6px;flex-wrap:wrap}
+.btn-pair .btn.add{min-width:0}
+.badge{display:inline-block;margin-left:6px;min-width:18px;padding:0 5px;border-radius:9px;background:#e0393e;color:#fff;font-size:11px;line-height:18px;text-align:center}
+.count{color:var(--mut);font-weight:400;font-size:.8em}
+.requests{border-left:4px solid var(--gold)}
+.requests .suggest{align-items:center}
+.requests .suggest .btn{margin-top:0}
+a.suggest{color:inherit;text-decoration:none}
+a.suggest:hover strong{text-decoration:underline}
+.friend-section{margin-bottom:24px}
+.friend-section h2{margin-bottom:4px}
 .friend-strip{overflow:hidden}
 .friend-row{
   display:flex;gap:10px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin

@@ -9,34 +9,60 @@ function previewOnly(demo) {
   return true;
 }
 
-function FollowButton({ me, them, following, demo, onDone, big }) {
+// Relationship to another person: "friends", "sent" (I asked them), "received" (they asked me), or undefined.
+async function loadRels(meId, demo) {
+  if (demo) return Object.fromEntries(demoData.follows.map((id) => [String(id), "friends"]));
+  const mine = `follower.eq.${meId},following.eq.${meId}`;
+  let r = await sb.from("follows").select("follower,following,status").or(mine);
+  if (r.error && /status/i.test(r.error.message || "")) r = await sb.from("follows").select("follower,following").or(mine);
+  const rels = {};
+  for (const f of r.error ? [] : r.data) {
+    const sentByMe = String(f.follower) === String(meId);
+    const other = String(sentByMe ? f.following : f.follower);
+    if ((f.status ?? "accepted") === "accepted") rels[other] = "friends";
+    else if (rels[other] !== "friends") rels[other] = sentByMe ? "sent" : "received";
+  }
+  return rels;
+}
+
+function FriendButton({ me, them, rel, demo, onDone, big }) {
   const [busy, setBusy] = useState(false);
   const mine = String(me?.id || "");
   const theirs = String(them || "");
-  async function toggle(e) {
+  if (!theirs || theirs === mine) return null;
+  async function run(e, action) {
     e?.preventDefault?.();
     e?.stopPropagation?.();
-    if (!theirs || theirs === mine) return;
     if (previewOnly(demo)) return;
+    if (action === "unfriend" && !window.confirm("Remove this friend?")) return;
     setBusy(true);
-    const { error } = following
-      ? await sb.from("follows").delete().eq("follower", mine).eq("following", theirs)
-      : await sb.from("follows").insert({ follower: mine, following: theirs });
+    const pair = `and(follower.eq.${mine},following.eq.${theirs}),and(follower.eq.${theirs},following.eq.${mine})`;
+    const { error } =
+      action === "add" ? await sb.from("follows").insert({ follower: mine, following: theirs })
+      : action === "accept" ? await sb.from("follows").update({ status: "accepted" }).eq("follower", theirs).eq("following", mine)
+      : await sb.from("follows").delete().or(pair);
     setBusy(false);
     if (error) {
-      if (/does not exist|schema cache/i.test(error.message || "")) {
-        return fail(new Error("In Supabase SQL Editor run schema-additions.sql, then seed.sql."));
+      if (/status|does not exist|schema cache/i.test(error.message || "")) {
+        return fail(new Error("Friend requests need one database update: in Supabase SQL Editor run friends.sql."));
       }
       return fail(error);
     }
+    window.dispatchEvent(new Event("friends-changed"));
     onDone();
   }
-  if (!theirs || theirs === mine) return null;
-  return (
-    <button type="button" className={`btn add${big ? "" : " s"}${following ? " g" : ""}`} disabled={busy} onClick={toggle}>
-      {following ? "Friends" : "Add friend"}
-    </button>
-  );
+  const cls = `btn add${big ? "" : " s"}`;
+  if (rel === "received") {
+    return (
+      <span className="btn-pair">
+        <button type="button" className={cls} disabled={busy} onClick={(e) => run(e, "accept")}>Confirm</button>
+        <button type="button" className={`${cls} g`} disabled={busy} onClick={(e) => run(e, "decline")}>Delete</button>
+      </span>
+    );
+  }
+  if (rel === "sent") return <button type="button" className={`${cls} g`} disabled={busy} onClick={(e) => run(e, "cancel")}>Cancel request</button>;
+  if (rel === "friends") return <button type="button" className={`${cls} g`} disabled={busy} onClick={(e) => run(e, "unfriend")}>✓ Friends</button>;
+  return <button type="button" className={cls} disabled={busy} onClick={(e) => run(e, "add")}>Add friend</button>;
 }
 
 // post_likes also links posts to profiles, so the author embed must name its foreign key.
@@ -62,15 +88,14 @@ function demoPosts() {
 export function CampusFeed({ me, prof, demo }) {
   const [s, reload] = useLoad(async () => {
     if (demo) {
-      return { posts: demoPosts(), people: demoData.people.filter((p) => p.id !== me.id), following: new Set(demoData.follows) };
+      return { posts: demoPosts(), people: demoData.people.filter((p) => p.id !== me.id), rels: await loadRels(me.id, demo) };
     }
-    const [posts, people, fol] = await Promise.all([
+    const [posts, people, rels] = await Promise.all([
       postQuery().eq("status", "approved").order("created_at", { ascending: false }).limit(50),
-      sb.from("profiles").select("id,full_name,role,dept,bio").neq("id", me.id).order("full_name").limit(12),
-      sb.from("follows").select("following").eq("follower", me.id),
+      sb.from("profiles").select("id,full_name,role,dept,bio").neq("id", me.id).order("full_name").limit(200),
+      loadRels(me.id),
     ]);
-    const following = fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following)));
-    return { posts: withLiked(must(posts), me.id), people: people.error ? [] : must(people), following };
+    return { posts: withLiked(must(posts), me.id), people: people.error ? [] : must(people), rels };
   }, [demo, me.id]);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,27 +137,51 @@ export function CampusFeed({ me, prof, demo }) {
             <button className="btn" disabled={!body.trim() || busy} onClick={publish}>{busy ? "Posting…" : "Post"}</button>
           </div>
         </div>
-        <Wait s={s}>{({ posts, people, following }) => (
+        <Wait s={s}>{({ posts, people, rels }) => (
           <>
-            <FriendStrip me={me} people={people} following={following} demo={demo} onDone={reload} />
+            <RequestsCard me={me} people={people} rels={rels} demo={demo} onDone={reload} />
+            <FriendStrip me={me} people={people.filter((u) => !rels[String(u.id)])} rels={rels} demo={demo} onDone={reload} />
             {posts.length ? posts.map((p) => (
-              <PostCard key={p.id} p={p} me={me} demo={demo} following={following} onDone={reload} />
+              <PostCard key={p.id} p={p} me={me} demo={demo} rels={rels} onDone={reload} />
             )) : (
               <Empty title="No posts yet" body="Be the first. Run seed.sql in Supabase to load a campus, or write something above." />
             )}
           </>
         )}</Wait>
       </div>
-      <Wait s={s}>{({ people, following }) => (
+      <Wait s={s}>{({ people, rels }) => (
         <aside className="fb-rail">
-          <PeopleRail me={me} people={people} following={following} demo={demo} onDone={reload} />
+          <PeopleRail me={me} people={people} rels={rels} demo={demo} onDone={reload} />
         </aside>
       )}</Wait>
     </div>
   );
 }
 
-function FriendStrip({ me, people, following, demo, onDone }) {
+function RequestsCard({ me, people, rels, demo, onDone }) {
+  const list = people.filter((u) => rels[String(u.id)] === "received");
+  if (!list.length) return null;
+  return (
+    <section className="card requests">
+      <div className="row sp">
+        <h3 style={{ margin: 0 }}>Friend requests <span className="count">{list.length}</span></h3>
+        <a className="sm" href="#people">See all</a>
+      </div>
+      {list.slice(0, 3).map((u) => (
+        <div key={u.id} className="person suggest">
+          <Avatar name={u.full_name} size={44} />
+          <div className="body">
+            <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
+            <div className="sm mut">{u.dept || roleLabel[u.role]} · wants to be friends</div>
+          </div>
+          <FriendButton me={me} them={u.id} rel="received" demo={demo} onDone={onDone} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function FriendStrip({ me, people, rels, demo, onDone }) {
   const list = (people || []).filter((u) => String(u.id) !== String(me.id));
   if (!list.length) return null;
   return (
@@ -149,7 +198,7 @@ function FriendStrip({ me, people, following, demo, onDone }) {
             </a>
             <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
             <span className="sm mut">{u.dept || roleLabel[u.role]}</span>
-            <FollowButton me={me} them={u.id} following={following.has(String(u.id))} demo={demo} onDone={onDone} />
+            <FriendButton me={me} them={u.id} rel={rels[String(u.id)]} demo={demo} onDone={onDone} />
           </div>
         ))}
       </div>
@@ -157,26 +206,26 @@ function FriendStrip({ me, people, following, demo, onDone }) {
   );
 }
 
-function PeopleRail({ me, people, following, demo, onDone }) {
+function PeopleRail({ me, people, rels, demo, onDone }) {
+  const friends = people.filter((u) => rels[String(u.id)] === "friends");
   return (
     <div className="card">
-      <h3>Add friends</h3>
-      {people.length ? people.slice(0, 6).map((u) => (
-        <div key={u.id} className="person suggest">
+      <h3>Friends <span className="count">{friends.length}</span></h3>
+      {friends.length ? friends.slice(0, 8).map((u) => (
+        <a key={u.id} className="person suggest" href={`#person-${u.id}`}>
           <Avatar name={u.full_name} size={36} />
           <div className="body">
-            <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
+            <strong>{u.full_name}</strong>
             <div className="sm mut">{u.dept || roleLabel[u.role]}</div>
-            <FollowButton me={me} them={u.id} following={following.has(String(u.id))} demo={demo} onDone={onDone} />
           </div>
-        </div>
-      )) : <p className="sm mut">Run seed.sql so classmates show up here.</p>}
+        </a>
+      )) : <p className="sm mut">No friends yet. Send a request to someone below or in Friends.</p>}
       <a className="sm" href="#people">See all</a>
     </div>
   );
 }
 
-function PostCard({ p, me, demo, following, onDone }) {
+function PostCard({ p, me, demo, rels, onDone }) {
   const [comment, setComment] = useState("");
   const replies = p.replies || [];
   const likeCount = Array.isArray(p.post_likes) ? p.post_likes.length : (p.post_likes?.[0]?.count || 0);
@@ -215,8 +264,8 @@ function PostCard({ p, me, demo, following, onDone }) {
             </div>
             {p.author && isMine(p.author) ? (
               <button type="button" className="link-btn sm" onClick={() => remove("posts", p.id, "post")}>Delete</button>
-            ) : p.author && (
-              <FollowButton me={me} them={p.author} following={following?.has(String(p.author))} demo={demo} onDone={onDone} />
+            ) : p.author && rels && (
+              <FriendButton me={me} them={p.author} rel={rels[String(p.author)]} demo={demo} onDone={onDone} />
             )}
           </div>
         </div>
@@ -264,45 +313,58 @@ function PostCard({ p, me, demo, following, onDone }) {
 
 export function People({ me, demo, query, setQuery }) {
   const [s, reload] = useLoad(async () => {
-    if (demo) return { people: demoData.people.filter((p) => p.id !== me.id), following: new Set(demoData.follows) };
-    const [people, fol] = await Promise.all([
+    if (demo) return { people: demoData.people.filter((p) => p.id !== me.id), rels: await loadRels(me.id, demo) };
+    const [people, rels] = await Promise.all([
       sb.from("profiles").select("id,full_name,role,dept,bio,interests").neq("id", me.id).order("full_name"),
-      sb.from("follows").select("following").eq("follower", me.id),
+      loadRels(me.id),
     ]);
-    return {
-      people: must(people),
-      following: fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following))),
-    };
+    return { people: must(people), rels };
   }, [demo, me.id]);
   const [localQ, setLocalQ] = useState("");
   const q = setQuery ? query : localQ;
   const setQ = setQuery || setLocalQ;
+  const sections = [
+    ["received", "Friend requests", "People who want to be your friend. Confirm to connect."],
+    ["sent", "Requests you sent", "Waiting for them to accept."],
+    ["friends", "Your friends", null],
+    [undefined, "People you may know", "Send a request. They'll see it in their Friends tab."],
+  ];
   return (
     <>
-      <h1>Find friends</h1>
-      <p className="lead">Connect with anyone on campus. Add friend, then read their wall.</p>
+      <h1>Friends</h1>
       <input placeholder="Search people" aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Wait s={s}>{({ people, following }) => {
+      <Wait s={s}>{({ people, rels }) => {
         const needle = q.trim().toLowerCase();
         const list = people.filter((u) => {
           if (!needle) return true;
           return [u.full_name, u.dept, u.bio, ...(u.interests || [])].join(" ").toLowerCase().includes(needle);
         });
-        return list.length ? (
-          <div className="people-grid">
-            {list.map((u) => (
-              <div key={u.id} className="card person">
-                <Avatar name={u.full_name} size={56} />
-                <div className="body">
-                  <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
-                  <div className="sm mut">{u.dept || roleLabel[u.role]}</div>
-                  <p className="sm" style={{ margin: "6px 0 10px" }}>{u.bio}</p>
-                  <FollowButton me={me} them={u.id} following={following.has(String(u.id))} demo={demo} onDone={reload} big />
+        if (!list.length) return <Empty title={needle ? "Nobody matches that search" : "No people yet"} body={needle ? "Try a name, course or interest." : "Invite classmates to join."} />;
+        return sections.map(([rel, title, hint]) => {
+          const group = list.filter((u) => rels[String(u.id)] === rel);
+          if (!group.length && rel !== "friends") return null;
+          return (
+            <section key={title} className="friend-section">
+              <h2>{title} <span className="count">{group.length}</span></h2>
+              {hint && <p className="sm mut">{hint}</p>}
+              {group.length ? (
+                <div className="people-grid">
+                  {group.map((u) => (
+                    <div key={u.id} className="card person">
+                      <Avatar name={u.full_name} size={56} />
+                      <div className="body">
+                        <a href={`#person-${u.id}`}><strong>{u.full_name}</strong></a>
+                        <div className="sm mut">{u.dept || roleLabel[u.role]}</div>
+                        {u.bio && <p className="sm" style={{ margin: "6px 0 10px" }}>{u.bio}</p>}
+                        <FriendButton me={me} them={u.id} rel={rel} demo={demo} onDone={reload} big />
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
-        ) : <Empty title="No people in the database yet" body="In Supabase → SQL Editor, run seed.sql. Then refresh." />;
+              ) : <p className="sm mut">No friends yet. When someone accepts your request, they show up here.</p>}
+            </section>
+          );
+        });
       }}</Wait>
     </>
   );
@@ -316,27 +378,28 @@ export function Person({ id, me, demo }) {
       return {
         person,
         posts: demoPosts().filter((p) => p.author === id || p.profiles?.full_name === person.full_name),
-        following: demoData.follows.includes(id),
+        rels: await loadRels(me.id, demo),
       };
     }
-    const [person, posts, fol] = await Promise.all([
+    const [person, posts, rels] = await Promise.all([
       sb.from("profiles").select("*").eq("id", id).maybeSingle(),
       postQuery().eq("author", id).eq("status", "approved").order("created_at", { ascending: false }),
-      sb.from("follows").select("following").eq("follower", me.id).eq("following", id),
+      loadRels(me.id),
     ]);
     if (person.error) throw person.error;
     if (!person.data) throw new Error("Person not found.");
-    return { person: person.data, posts: withLiked(must(posts), me.id), following: fol.error ? false : must(fol).length > 0 };
+    return { person: person.data, posts: withLiked(must(posts), me.id), rels };
   }, [id, demo, me.id]);
   return (
-    <Wait s={s}>{({ person, posts, following }) => (
+    <Wait s={s}>{({ person, posts, rels }) => (
       <>
         <div className="cover">
           <Avatar name={person.full_name} size={88} />
           <div>
             <h1>{person.full_name}</h1>
             <p className="mut">{person.dept || roleLabel[person.role]}</p>
-            {String(person.id) !== String(me.id) && <FollowButton me={me} them={person.id} following={following} demo={demo} onDone={reload} big />}
+            {rels[String(person.id)] === "received" && <p className="sm">{person.full_name.split(" ")[0]} sent you a friend request.</p>}
+            {String(person.id) !== String(me.id) && <FriendButton me={me} them={person.id} rel={rels[String(person.id)]} demo={demo} onDone={reload} big />}
           </div>
         </div>
         {person.bio && <div className="card"><h3>About</h3><p style={{ margin: 0 }}>{person.bio}</p></div>}
