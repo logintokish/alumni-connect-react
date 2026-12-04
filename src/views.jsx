@@ -39,6 +39,17 @@ function FollowButton({ me, them, following, demo, onDone, big }) {
   );
 }
 
+// post_likes also links posts to profiles, so the author embed must name its foreign key.
+const POST_FIELDS = "id,author,kind,title,body,topic,created_at,profiles!posts_author_fkey(full_name,role,dept),replies(id,body,created_at,author,profiles(full_name)),post_likes(user_id)";
+
+function postQuery() {
+  return sb.from("posts").select(POST_FIELDS).order("created_at", { referencedTable: "replies", ascending: true });
+}
+
+function withLiked(list, meId) {
+  return list.map((p) => ({ ...p, liked: (p.post_likes || []).some((l) => String(l.user_id) === String(meId)) }));
+}
+
 function demoPosts() {
   return demoData.allPosts().map((p) => ({
     ...p,
@@ -53,32 +64,24 @@ export function CampusFeed({ me, prof, demo }) {
     if (demo) {
       return { posts: demoPosts(), people: demoData.people.filter((p) => p.id !== me.id), following: new Set(demoData.follows) };
     }
-    const [posts, people, fol, likes] = await Promise.all([
-      sb.from("posts").select("id,author,kind,title,body,topic,created_at,profiles(full_name,role,dept),replies(id,body,created_at,author,profiles(full_name)),post_likes(user_id)").eq("status", "approved").order("created_at", { ascending: false }).limit(40),
+    const [posts, people, fol] = await Promise.all([
+      postQuery().eq("status", "approved").order("created_at", { ascending: false }).limit(50),
       sb.from("profiles").select("id,full_name,role,dept,bio").neq("id", me.id).order("full_name").limit(12),
       sb.from("follows").select("following").eq("follower", me.id),
-      sb.from("post_likes").select("post_id").eq("user_id", me.id),
     ]);
-    if (posts.error && /post_likes|schema cache/i.test(posts.error.message || "")) {
-      const fallback = await sb.from("posts").select("id,author,kind,title,body,topic,created_at,profiles(full_name,role,dept),replies(id,body,created_at,author,profiles(full_name))").eq("status", "approved").order("created_at", { ascending: false }).limit(40);
-      return {
-        posts: must(fallback),
-        people: people.error ? [] : must(people),
-        following: fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following))),
-      };
-    }
     const following = fol.error ? new Set() : new Set(must(fol).map((x) => String(x.following)));
-    const liked = likes.error ? new Set() : new Set(must(likes).map((x) => x.post_id));
-    const list = (posts.error ? [] : must(posts)).map((p) => ({ ...p, liked: liked.has(p.id) }));
-    return { posts: list, people: people.error ? [] : must(people), following };
+    return { posts: withLiked(must(posts), me.id), people: people.error ? [] : must(people), following };
   }, [demo, me.id]);
   const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
   async function publish() {
     const text = body.trim();
-    if (!text) return;
+    if (!text || busy) return;
     if (previewOnly(demo)) return;
+    setBusy(true);
     const title = text.split("\n")[0].slice(0, 80);
     const { error } = await sb.from("posts").insert({ kind: "blog", title, body: text, status: "approved" });
+    setBusy(false);
     if (error) return fail(error);
     setBody("");
     reload();
@@ -106,7 +109,7 @@ export function CampusFeed({ me, prof, demo }) {
             />
           </div>
           <div className="composer-actions">
-            <button className="btn" disabled={!body.trim()} onClick={publish}>Post</button>
+            <button className="btn" disabled={!body.trim() || busy} onClick={publish}>{busy ? "Posting…" : "Post"}</button>
           </div>
         </div>
         <Wait s={s}>{({ posts, people, following }) => (
@@ -193,6 +196,13 @@ function PostCard({ p, me, demo, following, onDone }) {
     setComment("");
     onDone();
   }
+  async function remove(table, id, what) {
+    if (previewOnly(demo) || !window.confirm(`Delete this ${what}?`)) return;
+    const { error } = await sb.from(table).delete().eq("id", id);
+    if (error) return fail(error);
+    onDone();
+  }
+  const isMine = (author) => String(author) === String(me.id);
   return (
     <article className="card post">
       <div className="person">
@@ -203,13 +213,15 @@ function PostCard({ p, me, demo, following, onDone }) {
               <a href={p.author ? `#person-${p.author}` : "#people"}><strong>{p.profiles?.full_name}</strong></a>
               <div className="sm mut">{whenRel(p.created_at)}{p.topic ? ` · ${p.topic}` : ""}</div>
             </div>
-            {p.author && (
+            {p.author && isMine(p.author) ? (
+              <button type="button" className="link-btn sm" onClick={() => remove("posts", p.id, "post")}>Delete</button>
+            ) : p.author && (
               <FollowButton me={me} them={p.author} following={following?.has(String(p.author))} demo={demo} onDone={onDone} />
             )}
           </div>
         </div>
       </div>
-      {p.title && p.title !== p.body.slice(0, 80) && <h3 className="post-title">{p.title}</h3>}
+      {p.title && !(p.body || "").startsWith(p.title) && <h3 className="post-title">{p.title}</h3>}
       <p className="post-body">{p.body}</p>
       <div className="post-counts sm mut">
         {likeCount > 0 && <span>{likeCount} like{likeCount === 1 ? "" : "s"}</span>}
@@ -227,7 +239,10 @@ function PostCard({ p, me, demo, following, onDone }) {
             <div className="bubble">
               <a href={r.author ? `#person-${r.author}` : "#people"}><strong>{r.profiles?.full_name}</strong></a>
               <span> {r.body}</span>
-              <div className="sm mut">{whenRel(r.created_at)}</div>
+              <div className="sm mut">
+                {whenRel(r.created_at)}
+                {isMine(r.author) && <> · <button type="button" className="link-btn" onClick={() => remove("replies", r.id, "comment")}>Delete</button></>}
+              </div>
             </div>
           </div>
         ))}
@@ -240,6 +255,7 @@ function PostCard({ p, me, demo, following, onDone }) {
             onChange={(e) => setComment(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
           />
+          {comment.trim() && <button type="button" className="btn sm" onClick={send}>Send</button>}
         </div>
       </div>
     </article>
@@ -303,15 +319,12 @@ export function Person({ id, me, demo }) {
     }
     const [person, posts, fol] = await Promise.all([
       sb.from("profiles").select("*").eq("id", id).maybeSingle(),
-      sb.from("posts").select("id,author,kind,title,body,topic,created_at,profiles(full_name,role),replies(id,body,created_at,author,profiles(full_name)),post_likes(user_id)").eq("author", id).eq("status", "approved").order("created_at", { ascending: false }),
+      postQuery().eq("author", id).eq("status", "approved").order("created_at", { ascending: false }),
       sb.from("follows").select("following").eq("follower", me.id).eq("following", id),
     ]);
     if (person.error) throw person.error;
     if (!person.data) throw new Error("Person not found.");
-    let list = posts.error ? [] : must(posts);
-    const liked = new Set((list.flatMap((p) => (p.post_likes || []).map((l) => (l.user_id === me.id ? p.id : null))).filter(Boolean)));
-    list = list.map((p) => ({ ...p, liked: liked.has(p.id) }));
-    return { person: person.data, posts: list, following: fol.error ? false : must(fol).length > 0 };
+    return { person: person.data, posts: withLiked(must(posts), me.id), following: fol.error ? false : must(fol).length > 0 };
   }, [id, demo, me.id]);
   return (
     <Wait s={s}>{({ person, posts, following }) => (
@@ -340,8 +353,8 @@ export function Profile({ me, prof, onSaved, demo, onExitPreview }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const [s, reload] = useLoad(async () => {
     if (demo) return demoPosts().filter((p) => p.profiles?.full_name === prof.full_name);
-    const posts = await sb.from("posts").select("id,author,kind,title,body,topic,created_at,profiles(full_name,role),replies(id,body,created_at,author,profiles(full_name)),post_likes(user_id)").eq("author", me.id).order("created_at", { ascending: false });
-    return posts.error ? [] : must(posts).map((p) => ({ ...p, liked: (p.post_likes || []).some((l) => l.user_id === me.id) }));
+    const posts = await postQuery().eq("author", me.id).order("created_at", { ascending: false });
+    return withLiked(must(posts), me.id);
   }, [demo, me.id]);
   async function save() {
     if (previewOnly(demo)) return;

@@ -127,6 +127,8 @@ main{max-width:1120px;margin:auto;padding:16px 12px 40px}
 .comment{margin-bottom:8px}
 .comment input{margin:0}
 .bubble{background:var(--soft);border-radius:14px;padding:8px 10px;flex:1}
+.link-btn{background:none;border:0;padding:0;color:var(--mut);font:inherit;font-size:inherit;cursor:pointer}
+.link-btn:hover{color:#c0392b;text-decoration:underline}
 .people-grid{display:grid;gap:12px}
 @media(min-width:720px){.people-grid{grid-template-columns:1fr 1fr}}
 
